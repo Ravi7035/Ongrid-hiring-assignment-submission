@@ -11,6 +11,13 @@ import {
 
 const API = "/api";
 
+function localDateString() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 function App() {
   const [categories, setCategories] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -30,20 +37,40 @@ function App() {
   });
   const [catName, setCatName] = useState("");
   const [msg, setMsg] = useState("");
+  const [catMsg, setCatMsg] = useState("");
+  const [categoriesError, setCategoriesError] = useState("");
+  const [expensesError, setExpensesError] = useState("");
+  const [reportError, setReportError] = useState("");
 
   const loadCategories = useCallback(async () => {
-    const r = await fetch(`${API}/categories`);
-    const data = await r.json();
-    setCategories(Array.isArray(data) ? data : []);
+    try {
+      const r = await fetch(`${API}/categories`);
+      if (!r.ok) throw new Error(`Request failed (${r.status})`);
+      const data = await r.json();
+      setCategories(Array.isArray(data) ? data : []);
+      setCategoriesError("");
+    } catch (e) {
+      setCategoriesError(
+        "Unable to load categories. Please check that the backend is running."
+      );
+    }
   }, []);
 
   const loadExpenses = useCallback(async () => {
-    const r = await fetch(
-      `${API}/expenses?page=${page}&per_page=${perPage}`
-    );
-    const data = await r.json();
-    setExpenses(data.items || []);
-    setTotal(data.total || 0);
+    try {
+      const r = await fetch(
+        `${API}/expenses?page=${page}&per_page=${perPage}`
+      );
+      if (!r.ok) throw new Error(`Request failed (${r.status})`);
+      const data = await r.json();
+      setExpenses(data.items || []);
+      setTotal(data.total || 0);
+      setExpensesError("");
+    } catch (e) {
+      setExpensesError(
+        "Unable to load expenses. Please check that the backend is running."
+      );
+    }
   }, [page, perPage]);
 
   const monthInvalid = !Number.isInteger(month) || month < 1 || month > 12;
@@ -51,19 +78,30 @@ function App() {
   const loadMonthlyReport = useCallback(async () => {
     if (!Number.isInteger(month) || month < 1 || month > 12) {
       setMonthlyByCat([]);
+      setReportError("");
       return;
     }
-    const r = await fetch(
-      `${API}/reports/monthly?year=${year}&month=${month}`
-    );
-    const data = await r.json();
-    setMonthlyByCat(data.category_totals_for_chart || []);
+    try {
+      const r = await fetch(
+        `${API}/reports/monthly?year=${year}&month=${month}`
+      );
+      if (!r.ok) throw new Error(`Request failed (${r.status})`);
+      const data = await r.json();
+      setMonthlyByCat(data.category_totals_for_chart || []);
+      setReportError("");
+    } catch (e) {
+      setMonthlyByCat([]);
+      setReportError(
+        "Unable to load the monthly report. Please check that the backend is running."
+      );
+    }
   }, [year, month]);
 
   const loadTrend = useCallback(async () => {
     setChartError(null);
     try {
       const r = await fetch(`${API}/reports/monthly-trend`);
+      if (!r.ok) throw new Error(`Request failed (${r.status})`);
       const data = await r.json();
       const series = (data.trend_rows || []).map((row) => ({
         month: row.period,
@@ -90,65 +128,85 @@ function App() {
 
   const addCategory = async (e) => {
     e.preventDefault();
-    setMsg("");
-    const r = await fetch(`${API}/categories`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: catName }),
-    });
-    if (r.ok) {
-      setCatName("");
-      loadCategories();
-    } else {
-      const j = await r.json().catch(() => ({}));
-      setMsg(j.error || "Failed");
+    setCatMsg("");
+    try {
+      const r = await fetch(`${API}/categories`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: catName }),
+      });
+      if (r.ok) {
+        setCatName("");
+        loadCategories();
+      } else {
+        const j = await r.json().catch(() => ({}));
+        setCatMsg(j.error || "Failed to add category");
+      }
+    } catch (err) {
+      setCatMsg("Unable to add category. Please check the backend connection.");
     }
   };
 
   const addExpense = async (e) => {
     e.preventDefault();
     setMsg("");
-    const dateStr =
-      form.expense_date ||
-      new Date().toISOString().slice(0, 10);
-    const r = await fetch(`${API}/expenses`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        category_id: Number(form.category_id),
-        amount: form.amount,
-        description: form.description,
-        expense_date: dateStr,
-      }),
-    });
-    if (r.ok) {
-      setForm((f) => ({ ...f, amount: "", description: "" }));
-      loadExpenses();
-      loadMonthlyReport();
-      loadTrend();
-    } else {
-      const j = await r.json().catch(() => ({}));
-      setMsg(j.error || "Failed");
+    const dateStr = form.expense_date || localDateString();
+    try {
+      const r = await fetch(`${API}/expenses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category_id: Number(form.category_id),
+          amount: form.amount,
+          description: form.description,
+          expense_date: dateStr,
+        }),
+      });
+      if (r.ok) {
+        setForm((f) => ({ ...f, amount: "", description: "" }));
+        if (page === 1) {
+          loadExpenses();
+        } else {
+          setPage(1);
+        }
+        loadMonthlyReport();
+        loadTrend();
+      } else {
+        const j = await r.json().catch(() => ({}));
+        setMsg(j.error || "Failed to add expense");
+      }
+    } catch (err) {
+      setMsg("Unable to add expense. Please check the backend connection.");
     }
   };
 
   const removeExpense = async (id) => {
-    await fetch(`${API}/expenses/${id}`, { method: "DELETE" });
-    loadExpenses();
-    loadMonthlyReport();
-    loadTrend();
-  };
-
-  const removeCategory = async (id) => {
-    const r = await fetch(`${API}/categories/${id}`, { method: "DELETE" });
-    if (r.ok) {
-      loadCategories();
+    try {
+      const r = await fetch(`${API}/expenses/${id}`, { method: "DELETE" });
+      if (!r.ok) throw new Error(`Request failed (${r.status})`);
       loadExpenses();
       loadMonthlyReport();
       loadTrend();
-    } else {
-      const j = await r.json().catch(() => ({}));
-      setMsg(j.error || "Failed to delete category");
+    } catch (err) {
+      setExpensesError("Unable to delete the expense. Please try again.");
+    }
+  };
+
+  const removeCategory = async (id) => {
+    setCatMsg("");
+    try {
+      const r = await fetch(`${API}/categories/${id}`, { method: "DELETE" });
+      if (r.ok) {
+        loadCategories();
+        loadExpenses();
+        loadMonthlyReport();
+        loadTrend();
+      } else {
+        const j = await r.json().catch(() => ({}));
+        setCatMsg(j.error || "Failed to delete category");
+      }
+    } catch (err) {
+      setCatMsg("Unable to delete category. Please check the backend connection.");
     }
   };
 
@@ -172,6 +230,8 @@ function App() {
           </div>
           <button type="submit">Add category</button>
         </form>
+        {catMsg && <div className="error">{catMsg}</div>}
+        {categoriesError && <div className="error">{categoriesError}</div>}
         {categories.length === 0 ? (
           <p className="muted">No categories yet.</p>
         ) : (
@@ -287,6 +347,7 @@ function App() {
         {monthInvalid && (
           <div className="error">Month must be between 1 and 12</div>
         )}
+        {reportError && <div className="error">{reportError}</div>}
         <p className="muted">
           Sum on this page: <strong>{pageTotal.toFixed(2)}</strong>
         </p>
@@ -327,6 +388,7 @@ function App() {
 
       <div className="card">
         <h2>Expenses (paginated)</h2>
+        {expensesError && <div className="error">{expensesError}</div>}
         <table>
           <thead>
             <tr>
