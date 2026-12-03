@@ -3,6 +3,7 @@ Expense Tracker API — Flask + MySQL.
 """
 from datetime import datetime, date
 from calendar import monthrange
+from decimal import Decimal, InvalidOperation
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -63,7 +64,7 @@ def create_app():
                         "id": e.id,
                         "category_id": e.category_id,
                         "category_name": e.category.name if e.category else "",
-                        "amount": str(e.amount),
+                        "amount": float(e.amount) if e.amount is not None else None,
                         "description": e.description or "",
                         "expense_date": e.expense_date.isoformat() if e.expense_date else None,
                     }
@@ -84,11 +85,17 @@ def create_app():
         expense_date = data.get("expense_date")
         if category_id is None or amount is None or not expense_date:
             return jsonify({"error": "category_id, amount, expense_date required"}), 400
+        try:
+            amount_value = Decimal(str(amount))
+        except (InvalidOperation, ValueError):
+            return jsonify({"error": "amount must be a number"}), 400
+        if not amount_value.is_finite() or amount_value <= 0:
+            return jsonify({"error": "amount must be greater than 0"}), 400
         if not Category.query.get(int(category_id)):
             return jsonify({"error": "invalid category"}), 400
         e = Expense(
             category_id=int(category_id),
-            amount=str(amount),
+            amount=amount_value,
             description=str(description)[:512],
             expense_date=datetime.strptime(expense_date[:10], "%Y-%m-%d").date(),
         )
@@ -99,7 +106,7 @@ def create_app():
                 {
                     "id": e.id,
                     "category_id": e.category_id,
-                    "amount": str(e.amount),
+                    "amount": float(e.amount),
                     "description": e.description,
                     "expense_date": e.expense_date.isoformat(),
                 }
