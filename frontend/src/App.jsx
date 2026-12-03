@@ -46,7 +46,13 @@ function App() {
     setTotal(data.total || 0);
   }, [page, perPage]);
 
+  const monthInvalid = !Number.isInteger(month) || month < 1 || month > 12;
+
   const loadMonthlyReport = useCallback(async () => {
+    if (!Number.isInteger(month) || month < 1 || month > 12) {
+      setMonthlyByCat([]);
+      return;
+    }
     const r = await fetch(
       `${API}/reports/monthly?year=${year}&month=${month}`
     );
@@ -278,6 +284,9 @@ function App() {
             />
           </div>
         </div>
+        {monthInvalid && (
+          <div className="error">Month must be between 1 and 12</div>
+        )}
         <p className="muted">
           Sum on this page: <strong>{pageTotal.toFixed(2)}</strong>
         </p>

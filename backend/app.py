@@ -51,8 +51,14 @@ def create_app():
 
     @app.route("/api/expenses", methods=["GET"])
     def list_expenses():
-        page = int(request.args.get("page", 1))
-        per_page = min(int(request.args.get("per_page", 10)), 50)
+        try:
+            page = int(request.args.get("page", 1))
+            per_page = int(request.args.get("per_page", 10))
+        except (TypeError, ValueError):
+            return jsonify({"error": "invalid page/per_page"}), 400
+        if page < 1 or per_page < 1:
+            return jsonify({"error": "invalid page/per_page"}), 400
+        per_page = min(per_page, 50)
         offset = (page-1) * per_page
         q = Expense.query.filter(Expense.is_deleted == 0)
         rows = q.order_by(Expense.expense_date.desc(), Expense.id.desc()).offset(offset).limit(per_page).all()
@@ -91,13 +97,21 @@ def create_app():
             return jsonify({"error": "amount must be a number"}), 400
         if not amount_value.is_finite() or amount_value <= 0:
             return jsonify({"error": "amount must be greater than 0"}), 400
-        if not Category.query.get(int(category_id)):
+        try:
+            category_id_value = int(category_id)
+        except (TypeError, ValueError):
             return jsonify({"error": "invalid category"}), 400
+        if not Category.query.get(category_id_value):
+            return jsonify({"error": "invalid category"}), 400
+        try:
+            parsed_date = datetime.strptime(str(expense_date)[:10], "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return jsonify({"error": "invalid expense_date"}), 400
         e = Expense(
-            category_id=int(category_id),
+            category_id=category_id_value,
             amount=amount_value,
             description=str(description)[:512],
-            expense_date=datetime.strptime(expense_date[:10], "%Y-%m-%d").date(),
+            expense_date=parsed_date,
         )
         db.session.add(e)
         db.session.commit()
@@ -125,13 +139,14 @@ def create_app():
 
     @app.route("/api/reports/monthly", methods=["GET"])
     def report_monthly():
-        year = request.args.get("year", type=int)
-        month = request.args.get("month", type=int)
         today = datetime.utcnow().date()
-        if year is None:
-            year = today.year
-        if month is None:
-            month = today.month
+        try:
+            year = int(request.args["year"]) if "year" in request.args else today.year
+            month = int(request.args["month"]) if "month" in request.args else today.month
+        except (TypeError, ValueError):
+            return jsonify({"error": "invalid year/month"}), 400
+        if not (1 <= month <= 12) or not (1 <= year <= 9999):
+            return jsonify({"error": "invalid year/month"}), 400
         start = date(year, month, 1)
         last_day = monthrange(year, month)[1]
         end = date(year, month, last_day)
