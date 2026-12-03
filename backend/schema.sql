@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS category (
 
 CREATE TABLE IF NOT EXISTS expense (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  category_id INT NOT NULL,
+  category_id INT,
   amount DECIMAL(10,2) NOT NULL,
   description VARCHAR(512) DEFAULT '',
   expense_date DATE NOT NULL,

@@ -44,7 +44,7 @@ def create_app():
         c = Category.query.get(cid)
         if not c:
             return jsonify({"error": "not found"}), 404
-        Expense.query.filter_by(category_id=cid).update({"is_deleted": 1})
+        Expense.query.filter_by(category_id=cid).update({"category_id": None})
         db.session.delete(c)
         db.session.commit()
         return jsonify({"ok": True})
@@ -63,7 +63,7 @@ def create_app():
                     {
                         "id": e.id,
                         "category_id": e.category_id,
-                        "category_name": e.category.name if e.category else "",
+                        "category_name": e.category.name if e.category else "Uncategorized",
                         "amount": float(e.amount) if e.amount is not None else None,
                         "description": e.description or "",
                         "expense_date": e.expense_date.isoformat() if e.expense_date else None,
@@ -144,7 +144,7 @@ def create_app():
         for e in active:
             key = e.category_id
             if key not in by_cat:
-                by_cat[key] = {"category_id": key, "category_name": e.category.name if e.category else "", "total": 0.0}
+                by_cat[key] = {"category_id": key, "category_name": e.category.name if e.category else "Uncategorized", "total": 0.0}
             by_cat[key]["total"] += float(e.amount)
         series = [
             {"category_name": v["category_name"], "total": v["total"]}

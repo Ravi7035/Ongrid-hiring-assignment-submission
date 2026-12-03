@@ -133,6 +133,19 @@ function App() {
     loadTrend();
   };
 
+  const removeCategory = async (id) => {
+    const r = await fetch(`${API}/categories/${id}`, { method: "DELETE" });
+    if (r.ok) {
+      loadCategories();
+      loadExpenses();
+      loadMonthlyReport();
+      loadTrend();
+    } else {
+      const j = await r.json().catch(() => ({}));
+      setMsg(j.error || "Failed to delete category");
+    }
+  };
+
   const pageTotal = expenses.reduce((a, e) => a + (Number(e.amount) || 0), 0);
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 
@@ -153,9 +166,33 @@ function App() {
           </div>
           <button type="submit">Add category</button>
         </form>
-        <p className="muted">
-          {categories.map((c) => c.name).join(", ") || "No categories yet."}
-        </p>
+        {categories.length === 0 ? (
+          <p className="muted">No categories yet.</p>
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {categories.map((c) => (
+              <li
+                key={c.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "0.35rem 0",
+                  borderBottom: "1px solid #2f3336",
+                }}
+              >
+                <span>{c.name}</span>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => removeCategory(c.id)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="card">
